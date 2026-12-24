@@ -8,7 +8,7 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: ACCESS_CODE
-        sync: false
+        value: ""
       - key: GDRIVE_BRIDGE_URL
         sync: false
       - key: GDRIVE_BRIDGE_TOKEN
