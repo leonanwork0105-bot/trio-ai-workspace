@@ -554,9 +554,16 @@ svg { display: block; flex-shrink: 0; }
   font-size: 14px;
   font-weight: 600;
   color: var(--text-main);
+  max-width: 100%;
   transition: background 0.14s;
 }
 .ai-model-selector:hover { background: var(--bg-hover); }
+.model-title {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .model-sep { color: var(--text-muted); font-weight: 400; }
 .model-user { font-size: 13px; color: var(--text-secondary); font-weight: 500; }
 .ai-model-selector .caret { color: var(--text-muted); display: inline-flex; }
