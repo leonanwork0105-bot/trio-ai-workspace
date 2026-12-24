@@ -182,7 +182,105 @@ svg { display: block; flex-shrink: 0; }
   border-radius: 6px;
 }
 
-.ai-sidebar-actions { padding: 4px 10px 8px; }
+.ai-sidebar-actions {
+  padding: 4px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ai-new-chat-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--send-bg);
+  color: var(--send-fg);
+  transition: background 0.14s, opacity 0.14s;
+}
+.ai-new-chat-btn:hover { background: var(--send-hover); }
+
+.ai-sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+
+.ai-section-divider {
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+  padding-top: 12px;
+}
+
+.ai-thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ai-thread-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  transition: background 0.14s;
+}
+.ai-thread-row:hover { background: var(--bg-hover); }
+.ai-thread-row.active { background: var(--bg-active); }
+.ai-thread-row-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.ai-thread-row.active .ai-thread-row-btn {
+  color: var(--text-main);
+  font-weight: 600;
+}
+.ai-thread-row-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ai-thread-del {
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  flex-shrink: 0;
+}
+.ai-thread-row:hover .ai-thread-del { opacity: 1; }
+.ai-thread-del:hover { background: var(--danger-soft); color: var(--danger); }
+
+.group-unread-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 .ai-action-row {
   width: 100%;
   display: flex;
@@ -1597,6 +1695,135 @@ svg { display: block; flex-shrink: 0; }
   margin-bottom: 10px;
 }
 
+/* AI Empty Welcome Screen & Markdown Formatting */
+.ai-welcome-stage {
+  margin: auto 0;
+  padding: 36px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+.ai-welcome-stage img { border-radius: 14px; }
+.ai-welcome-title { font-size: 21px; font-weight: 700; letter-spacing: -0.3px; }
+.ai-welcome-sub { font-size: 13px; color: var(--text-muted); max-width: 440px; line-height: 1.55; }
+.ai-prompt-chips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  max-width: 580px;
+  margin-top: 8px;
+}
+.ai-prompt-chip {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+.ai-prompt-chip:hover {
+  border-color: var(--brand);
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.ai-prompt-chip strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text-main);
+  margin-bottom: 2px;
+}
+
+.ai-bot-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #0F766E, #1E3A5F);
+  color: #5EEAD4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ai-md-body {
+  color: var(--text-main);
+  font-size: 14.5px;
+  line-height: 1.72;
+  word-break: break-word;
+  width: 100%;
+}
+.md-p { margin-bottom: 9px; }
+.md-p:last-child { margin-bottom: 0; }
+.md-h3 { font-size: 16px; font-weight: 700; margin: 14px 0 6px; }
+.md-h4 { font-size: 14.5px; font-weight: 700; margin: 12px 0 5px; }
+.md-list { margin: 6px 0 10px 20px; display: flex; flex-direction: column; gap: 4px; }
+.md-quote {
+  border-left: 3px solid var(--brand);
+  background: var(--bg-hover);
+  padding: 7px 12px;
+  border-radius: 0 8px 8px 0;
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.md-inline-code {
+  font-family: Consolas, monospace;
+  font-size: 12.5px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+.md-code-block {
+  margin: 10px 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-sidebar);
+}
+.md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 11px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+}
+.md-code-copy {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+.md-code-copy:hover { background: var(--bg-hover); color: var(--text-main); }
+.md-code-block pre {
+  padding: 11px 12px;
+  overflow-x: auto;
+  font-family: Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.ai-thinking-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: 4px 0;
+}
+
+.ai-mode-hide { display: none !important; }
+
 /* ================= LIGHTBOX & TOASTS ================= */
 .lightbox-backdrop { position: fixed; inset: 0; background: rgba(8, 10, 14, 0.94); z-index: 80; display: flex; flex-direction: column; }
 .lightbox-top { padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; color: #E2E8F0; }
@@ -1804,4 +2031,6 @@ svg { display: block; flex-shrink: 0; }
     gap: 12px;
   }
   .identity-choice .avatar-lg { width: 42px; height: 42px; font-size: 16px; }
+  .ai-prompt-chips { grid-template-columns: 1fr; }
+  .ai-thread-del { opacity: 0.75; }
 }

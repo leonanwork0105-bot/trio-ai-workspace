@@ -23,8 +23,12 @@
         <button id="btn-collapse-sidebar" class="icon-btn sm" title="收合側邊欄" data-icon="panelLeft" data-icon-size="16"></button>
       </div>
 
-      <!-- Primary Workspace Action -->
+      <!-- Primary AI Action -->
       <div class="ai-sidebar-actions">
+        <button id="btn-new-ai-thread" class="ai-new-chat-btn">
+          <span data-icon="plus" data-icon-size="15"></span>
+          <span>新增 AI 對話</span>
+        </button>
         <button id="btn-sidebar-search" class="ai-action-row">
           <span data-icon="search" data-icon-size="15"></span>
           <span>搜尋歷史對話</span>
@@ -32,55 +36,70 @@
         </button>
       </div>
 
-      <!-- Workspace Thread Section -->
-      <div class="ai-nav-section">
-        <div class="ai-nav-label">目前工作階段</div>
-        <button class="ai-thread-item active" id="active-group-card">
-          <span class="ai-thread-icon" data-icon="chat" data-icon-size="15"></span>
-          <div class="ai-thread-body">
-            <div class="ai-thread-title" id="sidebar-group-name">三人小天地</div>
-            <div class="ai-thread-sub" id="sidebar-last-preview">載入中...</div>
+      <div class="ai-sidebar-scroll">
+        <!-- Section 1: Independent AI Discussion Threads -->
+        <div class="ai-nav-section">
+          <div class="ai-nav-label">
+            <span>AI 討論區</span>
+            <span class="label-hint" id="ai-mode-badge">Gemini</span>
           </div>
-          <span class="ai-thread-time" id="sidebar-last-time"></span>
-        </button>
-      </div>
-
-      <!-- Workspace Modules (Disguised as clean AI tools) -->
-      <div class="ai-nav-section">
-        <div class="ai-nav-label">工作區工具</div>
-        <nav class="ai-tool-list">
-          <button class="ai-nav-btn" data-rail="notes">
-            <span data-icon="note" data-icon-size="15"></span>
-            <span>知識記事本</span>
-            <span class="nav-count hidden" id="badge-notes">0</span>
-          </button>
-          <button class="ai-nav-btn" data-rail="albums">
-            <span data-icon="album" data-icon-size="15"></span>
-            <span>共用相簿</span>
-            <span class="nav-count hidden" id="badge-albums">0</span>
-          </button>
-          <button class="ai-nav-btn" data-rail="sticker-studio">
-            <span data-icon="pack" data-icon-size="15"></span>
-            <span>貼圖包與素材</span>
-          </button>
-          <button class="ai-nav-btn" data-rail="media">
-            <span data-icon="media" data-icon-size="15"></span>
-            <span>媒體與語音庫</span>
-          </button>
-          <button class="ai-nav-btn" data-rail="settings">
-            <span data-icon="settings" data-icon-size="15"></span>
-            <span>外觀與設定</span>
-          </button>
-        </nav>
-      </div>
-
-      <!-- Collaborators / Identity Switcher (Subtle AI Account List) -->
-      <div class="ai-nav-section">
-        <div class="ai-nav-label">
-          <span>協作身分 (3)</span>
-          <span class="label-hint">點選切換</span>
+          <div id="sidebar-ai-threads" class="ai-thread-list"></div>
         </div>
-        <div id="sidebar-member-list" class="member-list"></div>
+
+        <!-- Section 2: 3-Person Collaboration Channel -->
+        <div class="ai-nav-section ai-section-divider">
+          <div class="ai-nav-label">
+            <span>三人協作區</span>
+            <span class="label-hint">即時同步</span>
+          </div>
+          <button class="ai-thread-item active" id="active-group-card">
+            <span class="ai-thread-icon" data-icon="chat" data-icon-size="15"></span>
+            <div class="ai-thread-body">
+              <div class="ai-thread-title" id="sidebar-group-name">三人小天地</div>
+              <div class="ai-thread-sub" id="sidebar-last-preview">載入中...</div>
+            </div>
+            <span class="group-unread-badge hidden" id="group-unread-badge">0</span>
+            <span class="ai-thread-time" id="sidebar-last-time"></span>
+          </button>
+        </div>
+
+        <!-- Workspace Modules -->
+        <div class="ai-nav-section">
+          <div class="ai-nav-label">工作區工具</div>
+          <nav class="ai-tool-list">
+            <button class="ai-nav-btn" data-rail="notes">
+              <span data-icon="note" data-icon-size="15"></span>
+              <span>知識記事本</span>
+              <span class="nav-count hidden" id="badge-notes">0</span>
+            </button>
+            <button class="ai-nav-btn" data-rail="albums">
+              <span data-icon="album" data-icon-size="15"></span>
+              <span>共用相簿</span>
+              <span class="nav-count hidden" id="badge-albums">0</span>
+            </button>
+            <button class="ai-nav-btn" data-rail="sticker-studio">
+              <span data-icon="pack" data-icon-size="15"></span>
+              <span>貼圖包與素材</span>
+            </button>
+            <button class="ai-nav-btn" data-rail="media">
+              <span data-icon="media" data-icon-size="15"></span>
+              <span>媒體與語音庫</span>
+            </button>
+            <button class="ai-nav-btn" data-rail="settings">
+              <span data-icon="settings" data-icon-size="15"></span>
+              <span>外觀與設定</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Collaborators / Identity Switcher -->
+        <div class="ai-nav-section">
+          <div class="ai-nav-label">
+            <span>協作身分 (3)</span>
+            <span class="label-hint">點選切換</span>
+          </div>
+          <div id="sidebar-member-list" class="member-list"></div>
+        </div>
       </div>
 
       <!-- Sidebar Footer: Theme Switcher + Sync Status -->
@@ -125,6 +144,7 @@
         </div>
 
         <div class="ai-header-right">
+          <button id="btn-clear-ai-thread" class="btn-secondary-xs hidden" title="清空目前 AI 討論紀錄">清空對話</button>
           <button id="btn-theme-toggle" class="icon-btn" title="切換深色／淺色背景"></button>
           <button class="icon-btn" data-open-drawer="search" title="搜尋歷史訊息 (Ctrl+K)" data-icon="search" data-icon-size="16"></button>
           <button class="icon-btn" data-open-drawer="notes" title="記事本" data-icon="note" data-icon-size="16"></button>

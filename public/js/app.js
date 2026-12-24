@@ -13,6 +13,7 @@ import {
   showToast
 } from './api.js';
 import { iconSvg } from './icons.js';
+import { renderMarkdown } from './markdown.js';
 import { BUILTIN_STICKERS, BUILTIN_PACK_ICON, COMMON_EMOJIS, resolveStickerUrl } from './stickers.js';
 import { VoiceRecorderController, createVoiceBubbleHtml, bindVoicePlayerEvents } from './voice.js';
 import { StickerStudio } from './sticker-studio.js';
@@ -28,6 +29,12 @@ const state = {
   notes: [],
   albums: [],
   stickerPacks: [],
+  aiThreads: [],
+  aiConfig: { hasApiKey: false, lockedByEnv: false, model: 'gemini-2.5-flash' },
+  activeChannel: 'group', // 'group' | 'ai'
+  activeAiThreadId: null,
+  aiThinking: false,
+  groupUnreadCount: 0,
   onlineMembers: [],
   security: { authRequired: false, lockedByEnv: false },
   storage: { provider: 'local', enabled: false, connected: false, lastSyncAt: null },
@@ -151,6 +158,9 @@ function scrollToBottom(instant = false) {
 }
 
 function jumpToMessage(msgId) {
+  if (state.activeChannel !== 'group') {
+    switchChannel('group');
+  }
   const row = document.querySelector(`[data-msg-id="${msgId}"]`);
   if (!row) {
     showToast('找不到該則訊息');
@@ -253,6 +263,11 @@ async function bootstrapWorkspace() {
     state.notes = data.notes;
     state.albums = data.albums;
     state.stickerPacks = data.stickerPacks || [];
+    state.aiThreads = data.aiThreads || [];
+    state.aiConfig = data.aiConfig || state.aiConfig;
+    if (!state.activeAiThreadId && state.aiThreads.length > 0) {
+      state.activeAiThreadId = state.aiThreads[0].id;
+    }
     state.onlineMembers = data.onlineMembers || [];
     state.security = data.security || state.security;
     state.storage = data.storage || state.storage;
@@ -356,11 +371,20 @@ function connectSSE() {
     const { message } = JSON.parse(e.data);
     if (state.messages.some((m) => m.id === message.id)) return;
     const feed = document.getElementById('chat-feed');
-    const shouldStick = isNearBottom(feed) || message.senderId === state.currentMemberId;
+    const shouldStick = state.activeChannel === 'group' && (isNearBottom(feed) || message.senderId === state.currentMemberId);
     state.messages.push(message);
-    renderChatFeed();
     renderSidebarSummary();
     drawer.refreshIfOpen(['search', 'media']);
+
+    if (state.activeChannel === 'ai') {
+      if (message.senderId !== state.currentMemberId && message.senderId !== 'system') {
+        state.groupUnreadCount += 1;
+        renderGroupUnreadBadge();
+      }
+      return;
+    }
+
+    renderChatFeed();
 
     if (shouldStick) {
       scrollToBottom(false);
@@ -474,6 +498,46 @@ function connectSSE() {
     renderStickerTray();
     stickerStudio.refreshPacksUi();
   });
+
+  // Independent AI discussion threads SSE events
+  sse.addEventListener('ai_config_updated', (e) => {
+    state.aiConfig = JSON.parse(e.data).aiConfig;
+    renderHeader();
+    renderSidebarAiThreads();
+    drawer.refreshIfOpen(['settings']);
+  });
+  sse.addEventListener('ai_thread_created', (e) => {
+    const { thread } = JSON.parse(e.data);
+    if (!state.aiThreads.some((t) => t.id === thread.id)) state.aiThreads.unshift(thread);
+    renderSidebarAiThreads();
+  });
+  sse.addEventListener('ai_thread_updated', (e) => {
+    const { thread } = JSON.parse(e.data);
+    const idx = state.aiThreads.findIndex((t) => t.id === thread.id);
+    if (idx >= 0) state.aiThreads[idx] = thread;
+    else state.aiThreads.unshift(thread);
+    renderSidebarAiThreads();
+    if (state.activeChannel === 'ai' && state.activeAiThreadId === thread.id) {
+      renderHeader();
+      renderChatFeed();
+      scrollToBottom(false);
+    }
+  });
+  sse.addEventListener('ai_thread_deleted', (e) => {
+    const { threadId } = JSON.parse(e.data);
+    state.aiThreads = state.aiThreads.filter((t) => t.id !== threadId);
+    if (state.activeChannel === 'ai' && state.activeAiThreadId === threadId) {
+      if (state.aiThreads.length > 0) {
+        state.activeAiThreadId = state.aiThreads[0].id;
+      } else {
+        state.activeChannel = 'group';
+        state.activeAiThreadId = null;
+      }
+      renderAll();
+    } else {
+      renderSidebarAiThreads();
+    }
+  });
 }
 
 async function markAllRead() {
@@ -491,14 +555,114 @@ async function markAllRead() {
 }
 
 // --- Renderers ---
+function getActiveAiThread() {
+  return state.aiThreads.find((t) => t.id === state.activeAiThreadId) || state.aiThreads[0] || null;
+}
+
+function switchChannel(channel, aiThreadId = null) {
+  state.activeChannel = channel;
+  if (channel === 'ai') {
+    if (aiThreadId) state.activeAiThreadId = aiThreadId;
+    else if (!getActiveAiThread() && state.aiThreads.length > 0) state.activeAiThreadId = state.aiThreads[0].id;
+    clearReply();
+    document.getElementById('sticker-tray').classList.add('hidden');
+    document.getElementById('btn-sticker-toggle').classList.remove('active');
+    voiceRecorder?.cancel();
+  } else {
+    state.groupUnreadCount = 0;
+    markAllRead();
+  }
+  state.editingMessageId = null;
+  renderAll();
+  scrollToBottom(true);
+}
+
 function renderAll() {
   renderHeader();
   renderAnnouncement();
+  renderSidebarAiThreads();
   renderSidebarSummary();
+  renderGroupUnreadBadge();
   renderSidebarMembers();
   renderBadges();
+  renderComposerMode();
   renderChatFeed();
   renderStickerTray();
+}
+
+function renderGroupUnreadBadge() {
+  const el = document.getElementById('group-unread-badge');
+  if (!el) return;
+  el.textContent = String(state.groupUnreadCount);
+  el.classList.toggle('hidden', state.groupUnreadCount <= 0);
+}
+
+function renderComposerMode() {
+  const isAi = state.activeChannel === 'ai';
+  for (const id of ['btn-attach-video', 'btn-voice-toggle', 'btn-sticker-toggle', 'btn-open-studio', 'btn-quick-note']) {
+    document.getElementById(id)?.classList.toggle('ai-mode-hide', isAi);
+  }
+  document.getElementById('btn-clear-ai-thread')?.classList.toggle('hidden', !isAi);
+  const msgInput = document.getElementById('message-input');
+  if (msgInput) {
+    if (isAi) {
+      msgInput.placeholder = isMobileTouchInput()
+        ? '向 Trio AI 提問或討論（按 Enter 換行，點「發送」送出）'
+        : '向 Trio AI 提問或討論想法…（Enter 送出，Shift+Enter 換行）';
+    } else {
+      msgInput.placeholder = isMobileTouchInput()
+        ? '輸入訊息（按 Enter 換行，點「發送」送出）'
+        : '輸入提示或訊息給工作區…（Enter 送出，Shift+Enter 換行）';
+    }
+  }
+}
+
+function renderSidebarAiThreads() {
+  const list = document.getElementById('sidebar-ai-threads');
+  const badge = document.getElementById('ai-mode-badge');
+  if (badge) badge.textContent = state.aiConfig.hasApiKey ? 'Gemini' : '示範模式';
+  if (!list) return;
+
+  const groupCard = document.getElementById('active-group-card');
+  if (groupCard) groupCard.classList.toggle('active', state.activeChannel === 'group');
+
+  if (state.aiThreads.length === 0) {
+    list.innerHTML = '<div style="font-size:11.5px;color:var(--text-muted);padding:6px 10px">點上方「新增 AI 對話」開始討論</div>';
+    return;
+  }
+
+  list.innerHTML = state.aiThreads.map((t) => {
+    const isActive = state.activeChannel === 'ai' && state.activeAiThreadId === t.id;
+    return `
+      <div class="ai-thread-row ${isActive ? 'active' : ''}">
+        <button class="ai-thread-row-btn" data-open-ai-thread="${escapeHtml(t.id)}" title="${escapeHtml(t.title)}">
+          <span style="color:var(--brand);display:inline-flex">${iconSvg('sparkles', 14)}</span>
+          <span class="ai-thread-row-title">${escapeHtml(t.title || '新 AI 對話')}</span>
+        </button>
+        <button class="ai-thread-del" data-del-ai-thread="${escapeHtml(t.id)}" title="刪除此 AI 對話">${iconSvg('trash', 13)}</button>
+      </div>
+    `;
+  }).join('');
+
+  list.querySelectorAll('[data-open-ai-thread]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchChannel('ai', btn.dataset.openAiThread);
+      if (window.innerWidth <= 960) setMobileSidebarOpen(false);
+    });
+  });
+
+  list.querySelectorAll('[data-del-ai-thread]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!confirm('確定要刪除這個 AI 討論串嗎？')) return;
+      try {
+        await apiJson(`/api/ai/threads/${btn.dataset.delAiThread}`, { method: 'DELETE' });
+        showToast('已刪除 AI 討論串');
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
 }
 
 function renderBadges() {
@@ -513,11 +677,19 @@ function renderBadges() {
 
 function renderHeader() {
   const me = getMember(state.currentMemberId) || state.members[0];
-  document.getElementById('header-group-name').textContent = state.group.name;
-  document.title = `Trio AI — ${state.group.name}`;
-
-  const onlineCount = Math.max(1, state.onlineMembers.length);
-  document.getElementById('header-subtitle').textContent = `${state.members.length} 位協作者 · ${onlineCount} 在線`;
+  if (state.activeChannel === 'ai') {
+    const t = getActiveAiThread();
+    document.getElementById('header-group-name').textContent = t ? t.title : 'Trio AI 助手';
+    document.title = `Trio AI — ${t ? t.title : 'AI 討論區'}`;
+    document.getElementById('header-subtitle').textContent = state.aiConfig.hasApiKey
+      ? `AI 討論區 · ${state.aiConfig.model || 'gemini-2.5-flash'}`
+      : 'AI 討論區 · 示範模式（可填 Gemini Key）';
+  } else {
+    document.getElementById('header-group-name').textContent = state.group.name;
+    document.title = `Trio AI — ${state.group.name}`;
+    const onlineCount = Math.max(1, state.onlineMembers.length);
+    document.getElementById('header-subtitle').textContent = `${state.members.length} 位協作者 · ${onlineCount} 在線`;
+  }
 
   if (me) {
     document.getElementById('pill-avatar').innerHTML = renderAvatarHtml(me, 'avatar-xs');
@@ -546,7 +718,7 @@ function renderHeader() {
 function renderAnnouncement() {
   const bar = document.getElementById('announcement-bar');
   const ann = state.group.announcement;
-  if (!ann || !ann.text || state.announcementHidden) {
+  if (state.activeChannel === 'ai' || !ann || !ann.text || state.announcementHidden) {
     bar.classList.add('hidden');
     return;
   }
@@ -622,7 +794,115 @@ function renderTypingBar() {
 }
 
 // --- AI Conversation Feed Renderer ---
+const AI_QUICK_PROMPTS = [
+  { title: '整理會議重點', text: '請幫我設計一份簡潔的會議紀要與待辦事項範本，包含負責人與截止日期。' },
+  { title: '潤飾工作回覆', text: '請幫我把這段口語回覆改寫成有禮貌又專業的職場訊息：「這週太趕了，下週二再給你。」' },
+  { title: '規劃週末行程', text: '幫我們規劃一個輕鬆的台北半日散步與咖啡廳行程，適合三個人聊天放鬆。' },
+  { title: '拆解專案思路', text: '如果要在兩週內完成一個小型網頁工具專案，建議怎麼拆解里程碑與分工？' }
+];
+
+function renderAiThreadFeed() {
+  const feed = document.getElementById('chat-feed');
+  const thread = getActiveAiThread();
+  if (!thread || (thread.messages.length === 0 && !state.aiThinking)) {
+    feed.innerHTML = `
+      <div class="ai-welcome-stage">
+        <img src="/favicon.svg" width="46" height="46" alt="Trio AI" />
+        <div class="ai-welcome-title">今天想跟 Trio AI 討論什麼？</div>
+        <div class="ai-welcome-sub">
+          這裡是獨立的 AI 討論區，與三人協作聊天分開。支援多輪對話、Markdown 整理與圖片提問，也能一鍵將重點轉貼到三人協作區。
+        </div>
+        <div class="ai-prompt-chips">
+          ${AI_QUICK_PROMPTS.map((p, idx) => `
+            <button type="button" class="ai-prompt-chip" data-quick-prompt="${idx}">
+              <strong>${escapeHtml(p.title)}</strong>
+              <span>${escapeHtml(p.text)}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    feed.querySelectorAll('[data-quick-prompt]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prompt = AI_QUICK_PROMPTS[Number(btn.dataset.quickPrompt)];
+        if (!prompt) return;
+        const inp = document.getElementById('message-input');
+        inp.value = prompt.text;
+        autoResizeTextarea(inp);
+        sendCurrentComposer();
+      });
+    });
+    return;
+  }
+
+  let html = '';
+  for (const msg of thread.messages) {
+    if (msg.role === 'user') {
+      const sender = getMember(msg.senderId);
+      html += `
+        <article class="ai-turn is-me" data-ai-msg-id="${escapeHtml(msg.id)}">
+          <div class="turn-body-wrap">
+            ${msg.imageUrl ? `
+              <div class="msg-photo-card" style="margin-bottom:6px" data-open-ai-photo="${escapeHtml(msg.imageUrl)}">
+                <img src="${escapeHtml(msg.imageUrl)}" alt="提問附圖" />
+              </div>
+            ` : ''}
+            ${msg.text ? `<div class="turn-text-box">${escapeHtml(msg.text)}</div>` : ''}
+            <div class="turn-footer-bar">
+              <div class="turn-meta-inline">${sender ? `${escapeHtml(sender.name)} · ` : ''}${formatTime(msg.createdAt)}</div>
+            </div>
+          </div>
+        </article>
+      `;
+    } else {
+      html += `
+        <article class="ai-turn is-other" data-ai-msg-id="${escapeHtml(msg.id)}">
+          <div class="turn-avatar-col">
+            <div class="ai-bot-avatar">${iconSvg('sparkles', 14)}</div>
+          </div>
+          <div class="turn-body-wrap">
+            <div class="turn-header-line">
+              <span class="turn-author">Trio AI</span>
+              <span class="turn-time">${escapeHtml(msg.model || thread.model || 'Gemini')} · ${formatTime(msg.createdAt)}</span>
+            </div>
+            <div class="ai-md-body">${renderMarkdown(msg.text)}</div>
+            <div class="turn-footer-bar">
+              <div class="turn-actions-group">
+                <button class="turn-act-btn" data-copy-ai-msg="${escapeHtml(msg.id)}">${iconSvg('copy', 13)}<span>複製</span></button>
+                <button class="turn-act-btn" data-forward-ai-msg="${escapeHtml(msg.id)}">${iconSvg('reply', 13)}<span>轉貼到三人區</span></button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+  }
+
+  if (state.aiThinking) {
+    html += `
+      <article class="ai-turn is-other">
+        <div class="turn-avatar-col">
+          <div class="ai-bot-avatar">${iconSvg('sparkles', 14)}</div>
+        </div>
+        <div class="turn-body-wrap">
+          <div class="turn-header-line"><span class="turn-author">Trio AI</span></div>
+          <div class="ai-thinking-row">
+            <span class="typing-dots"><i></i><i></i><i></i></span>
+            <span>正在思考回覆...</span>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  feed.innerHTML = html;
+}
+
 function renderChatFeed() {
+  if (state.activeChannel === 'ai') {
+    renderAiThreadFeed();
+    return;
+  }
   const feed = document.getElementById('chat-feed');
   const meId = state.currentMemberId;
 
@@ -1088,6 +1368,59 @@ function setUploadProgress(visible, pct = 0, label = '上傳中...') {
   document.getElementById('upload-progress-label').textContent = label;
 }
 
+async function createNewAiThread(switchToIt = true) {
+  try {
+    const { thread } = await apiJson('/api/ai/threads', {
+      method: 'POST',
+      body: JSON.stringify({ title: '新 AI 對話', memberId: state.currentMemberId })
+    });
+    if (!state.aiThreads.some((t) => t.id === thread.id)) state.aiThreads.unshift(thread);
+    if (switchToIt) switchChannel('ai', thread.id);
+    return thread;
+  } catch (err) {
+    showToast(`建立 AI 對話失敗：${err.message}`);
+    return null;
+  }
+}
+
+async function sendAiPrompt(text, files) {
+  let thread = getActiveAiThread();
+  if (!thread) {
+    thread = await createNewAiThread(true);
+    if (!thread) return;
+  }
+
+  let imageUrl = null;
+  if (files.length > 0 && files[0].type.startsWith('image/')) {
+    setUploadProgress(true, 10, '上傳附圖中...');
+    const up = await uploadFile(files[0], 'ai_img', (pct) => setUploadProgress(true, pct, `上傳附圖 ${pct}%`));
+    imageUrl = up.url;
+    setUploadProgress(false);
+  }
+
+  // Optimistic local display while Gemini thinks
+  state.aiThinking = true;
+  renderChatFeed();
+  scrollToBottom(false);
+
+  try {
+    await apiJson(`/api/ai/threads/${thread.id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        senderId: state.currentMemberId,
+        text,
+        imageUrl
+      })
+    });
+  } catch (err) {
+    showToast(`AI 回覆失敗：${err.message}`);
+  } finally {
+    state.aiThinking = false;
+    renderChatFeed();
+    scrollToBottom(false);
+  }
+}
+
 async function sendCurrentComposer() {
   if (!state.currentMemberId) {
     openIdentityModal();
@@ -1098,6 +1431,19 @@ async function sendCurrentComposer() {
   const text = inp.value.trim();
   const files = state.pendingFiles.slice();
   if (!text && files.length === 0) return;
+
+  if (state.activeChannel === 'ai') {
+    if (state.aiThinking) {
+      showToast('AI 正在回覆上一則提問，請稍候');
+      return;
+    }
+    inp.value = '';
+    autoResizeTextarea(inp);
+    state.pendingFiles = [];
+    renderPendingAttachments();
+    await sendAiPrompt(text, files);
+    return;
+  }
 
   const replyPayload = buildReplyPayload();
   inp.value = '';
@@ -1368,9 +1714,28 @@ function bindGlobalEvents() {
     });
   });
 
+  // New AI discussion thread & Clear AI thread buttons
+  document.getElementById('btn-new-ai-thread')?.addEventListener('click', async () => {
+    await createNewAiThread(true);
+    if (window.innerWidth <= 960) setMobileSidebarOpen(false);
+    document.getElementById('message-input')?.focus();
+  });
+
+  document.getElementById('btn-clear-ai-thread')?.addEventListener('click', async () => {
+    const t = getActiveAiThread();
+    if (!t || t.messages.length === 0) return;
+    if (!confirm('確定要清空目前這個 AI 討論串的紀錄嗎？')) return;
+    await apiJson(`/api/ai/threads/${t.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ clearMessages: true })
+    });
+    showToast('已清空 AI 對話紀錄');
+  });
+
   document.getElementById('active-group-card').addEventListener('click', () => {
     drawer.close();
     document.querySelectorAll('[data-rail]').forEach((b) => b.classList.remove('active'));
+    switchChannel('group');
     if (window.innerWidth <= 960) setMobileSidebarOpen(false);
   });
 
@@ -1424,6 +1789,47 @@ function bindGlobalEvents() {
 
   // Feed delegated clicks
   feed.addEventListener('click', async (e) => {
+    const copyCodeBtn = e.target.closest('[data-copy-code]');
+    if (copyCodeBtn) {
+      const codeEl = copyCodeBtn.closest('.md-code-block')?.querySelector('code');
+      if (codeEl) {
+        navigator.clipboard?.writeText(codeEl.textContent || '').then(() => showToast('已複製程式碼')).catch(() => {});
+      }
+      return;
+    }
+
+    const copyAiBtn = e.target.closest('[data-copy-ai-msg]');
+    if (copyAiBtn) {
+      const t = getActiveAiThread();
+      const m = t?.messages.find((x) => x.id === copyAiBtn.dataset.copyAiMsg);
+      if (m?.text) navigator.clipboard?.writeText(m.text).then(() => showToast('已複製 AI 回覆')).catch(() => {});
+      return;
+    }
+
+    const forwardAiBtn = e.target.closest('[data-forward-ai-msg]');
+    if (forwardAiBtn) {
+      const t = getActiveAiThread();
+      const m = t?.messages.find((x) => x.id === forwardAiBtn.dataset.forwardAiMsg);
+      if (m?.text) {
+        await apiJson('/api/messages', {
+          method: 'POST',
+          body: JSON.stringify({
+            senderId: state.currentMemberId,
+            type: 'text',
+            text: `【Trio AI 討論摘要】\n${m.text}`
+          })
+        });
+        showToast('已轉貼到三人協作區');
+      }
+      return;
+    }
+
+    const openAiPhoto = e.target.closest('[data-open-ai-photo]');
+    if (openAiPhoto) {
+      openLightbox([{ url: openAiPhoto.dataset.openAiPhoto, name: 'ai-image.png', caption: 'AI 提問附圖' }], 0);
+      return;
+    }
+
     const cancelEditBtn = e.target.closest('[data-cancel-inline-edit]');
     if (cancelEditBtn) {
       cancelInlineEdit();
@@ -1548,11 +1954,7 @@ function bindGlobalEvents() {
 
   // Composer inputs (Mobile: Enter inserts newline, tap Send button to send; Desktop: Enter sends, Shift+Enter newline)
   const msgInput = document.getElementById('message-input');
-  const syncInputPlaceholder = () => {
-    msgInput.placeholder = isMobileTouchInput()
-      ? '輸入訊息（按 Enter 換行，點「發送」送出）'
-      : '輸入提示或訊息給工作區…（Enter 送出，Shift+Enter 換行）';
-  };
+  const syncInputPlaceholder = () => renderComposerMode();
   syncInputPlaceholder();
   window.addEventListener('resize', syncInputPlaceholder);
 

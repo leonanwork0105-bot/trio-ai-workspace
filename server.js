@@ -338,7 +338,30 @@ function createInitialDb() {
         updatedAt: minsAgo(14)
       }
     ],
-    stickerPacks: []
+    stickerPacks: [],
+    aiConfig: {
+      apiKey: null,
+      model: 'gemini-2.5-flash'
+    },
+    aiThreads: [
+      {
+        id: 'ai_thread_welcome',
+        title: '工作與專案討論',
+        model: 'gemini-2.5-flash',
+        messages: [
+          {
+            id: 'aim_seed_1',
+            role: 'assistant',
+            senderId: 'ai',
+            text: '你好！我是 **Trio AI 助手**。\n\n這裡是獨立的 **AI 討論區**，與左側的三人協作聊天完全分開，你可以用來：\n- 整理會議重點、潤飾信件與文案\n- 討論專案構想、行程規劃與程式問題\n- 上傳圖片請 AI 協助分析，也能將 AI 回覆一鍵轉貼到三人協作區\n\n> 提示：只要在「外觀與設定」填入免費的 **Gemini API Key**，即可啟用完整即時 AI 回覆！',
+            imageUrl: null,
+            createdAt: minsAgo(10)
+          }
+        ],
+        createdAt: minsAgo(10),
+        updatedAt: minsAgo(10)
+      }
+    ]
   };
 }
 
@@ -352,6 +375,10 @@ function migrateDb(loaded) {
   loaded.albums = loaded.albums || [];
   loaded.members = loaded.members || createInitialDb().members;
   loaded.group = loaded.group || createInitialDb().group;
+  loaded.aiConfig = loaded.aiConfig || { apiKey: null, model: 'gemini-2.5-flash' };
+  if (!Array.isArray(loaded.aiThreads) || loaded.aiThreads.length === 0) {
+    loaded.aiThreads = createInitialDb().aiThreads;
+  }
 
   if (!Array.isArray(loaded.stickerPacks)) {
     loaded.stickerPacks = [];
@@ -700,6 +727,131 @@ function serveFileWithRange(req, res, filePath, cacheControl = 'public, max-age=
   fs.createReadStream(filePath).pipe(res);
 }
 
+// --- Gemini AI Helper (Real API when configured + clean structured offline demo fallback) ---
+function getActiveGeminiKey() {
+  return String(process.env.GEMINI_API_KEY || db.aiConfig?.apiKey || '').trim();
+}
+
+function getActiveGeminiModel() {
+  return String(process.env.GEMINI_MODEL || db.aiConfig?.model || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+}
+
+function buildOfflineAiReply(userText, hasImage) {
+  const q = String(userText || '').trim();
+  const preview = q.length > 36 ? q.slice(0, 36) + '…' : (q || '這張圖片');
+  return [
+    `已收到你的提問：**「${preview}」**${hasImage ? '（含附加圖片）' : ''}。`,
+    '',
+    '### 建議整理方向',
+    '1. **釐清核心目標**：先列出這次討論最關鍵的 2–3 項結論或決策點。',
+    '2. **拆解執行步驟**：依照優先順序與負責對象排列，方便團隊快速對齊。',
+    '3. **整理待確認事項**：把需要另外兩位夥伴投票或確認的細節列成清單。',
+    '',
+    '> 目前為**未設定 API Key 的本機示範模式**。只要前往右側「外觀與設定 → AI 助手設定」填入免費的 **Gemini API Key**（可至 Google AI Studio 免費取得），就能立刻啟用真正的 Gemini 即時智慧對話與圖片分析！'
+  ].join('\n');
+}
+
+async function generateAiAssistantReply(thread, latestImageUrl) {
+  const apiKey = getActiveGeminiKey();
+  const model = getActiveGeminiModel();
+
+  if (!apiKey) {
+    const lastUser = [...thread.messages].reverse().find((m) => m.role === 'user');
+    return {
+      text: buildOfflineAiReply(lastUser?.text || '', Boolean(latestImageUrl)),
+      mode: 'demo',
+      model
+    };
+  }
+
+  // Build recent conversation turns for Gemini generateContent API
+  const recent = thread.messages.slice(-16);
+  const contents = [];
+  for (const m of recent) {
+    const parts = [];
+    if (m.text) parts.push({ text: m.text });
+    if (m.imageUrl && m.role === 'user') {
+      try {
+        const fname = path.basename(m.imageUrl);
+        const fpath = path.join(UPLOADS_DIR, fname);
+        if (!fs.existsSync(fpath) && gdrive.enabled) {
+          await gdrive.restoreFileToDisk(fname);
+        }
+        if (fs.existsSync(fpath)) {
+          const buf = fs.readFileSync(fpath);
+          const ext = path.extname(fname).toLowerCase();
+          const mime = MIME_MAP[ext] || 'image/png';
+          if (buf.length <= 12 * 1024 * 1024 && mime.startsWith('image/')) {
+            parts.push({ inline_data: { mime_type: mime, data: buf.toString('base64') } });
+          }
+        }
+      } catch (_) {}
+    }
+    if (parts.length > 0) {
+      contents.push({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts
+      });
+    }
+  }
+
+  // Gemini requires first turn to be 'user'
+  while (contents.length > 0 && contents[0].role !== 'user') {
+    contents.shift();
+  }
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const body = {
+    system_instruction: {
+      parts: [{
+        text: '你是 Trio AI，一位專業、簡潔、友善的繁體中文 AI 助手。請使用清楚的繁體中文與適度 Markdown 排版（條列、粗體、程式碼區塊）協助使用者思考、寫作、規劃與解答問題。'
+      }]
+    },
+    contents,
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 2048
+    }
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const errMsg = data?.error?.message || `HTTP ${res.status}`;
+      return {
+        text: `呼叫 Gemini API 時發生錯誤：\`${errMsg}\`\n\n請確認「外觀與設定」中的 Gemini API Key 與模型名稱（建議使用 \`gemini-2.5-flash\`）是否正確。`,
+        mode: 'error',
+        model
+      };
+    }
+    const text = (data?.candidates?.[0]?.content?.parts || [])
+      .map((p) => p.text || '')
+      .join('')
+      .trim();
+    return {
+      text: text || '（AI 未回傳文字內容，請換個說法再試一次）',
+      mode: 'live',
+      model
+    };
+  } catch (err) {
+    return {
+      text: `無法連線至 Gemini 伺服器：\`${err.message || err}\`，請稍後再試。`,
+      mode: 'error',
+      model
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // --- Route Handler ---
 async function handleApi(req, res, urlObj) {
   const pathname = urlObj.pathname;
@@ -793,6 +945,12 @@ async function handleApi(req, res, urlObj) {
       notes: db.notes,
       albums: db.albums,
       stickerPacks: db.stickerPacks,
+      aiThreads: db.aiThreads,
+      aiConfig: {
+        hasApiKey: Boolean(getActiveGeminiKey()),
+        lockedByEnv: Boolean(process.env.GEMINI_API_KEY),
+        model: getActiveGeminiModel()
+      },
       onlineMembers: getOnlineMemberIds(),
       security: {
         authRequired: isAuthRequired(),
@@ -804,6 +962,118 @@ async function handleApi(req, res, urlObj) {
         urls: getLanUrls(req)
       }
     });
+  }
+
+  // 1b. AI Config & Independent AI Discussion Threads
+  if (method === 'POST' && pathname === '/api/ai/config') {
+    const body = await readJsonBody(req);
+    db.aiConfig = db.aiConfig || { apiKey: null, model: 'gemini-2.5-flash' };
+    if (typeof body.model === 'string' && body.model.trim()) {
+      db.aiConfig.model = body.model.trim().slice(0, 60);
+    }
+    if ('apiKey' in body && !process.env.GEMINI_API_KEY) {
+      const k = String(body.apiKey || '').trim();
+      db.aiConfig.apiKey = k || null;
+    }
+    persistDb();
+    const safeCfg = {
+      hasApiKey: Boolean(getActiveGeminiKey()),
+      lockedByEnv: Boolean(process.env.GEMINI_API_KEY),
+      model: getActiveGeminiModel()
+    };
+    broadcast('ai_config_updated', { aiConfig: safeCfg });
+    return sendJson(res, 200, { ok: true, aiConfig: safeCfg });
+  }
+
+  if (method === 'POST' && pathname === '/api/ai/threads') {
+    const body = await readJsonBody(req);
+    const nowIso = new Date().toISOString();
+    const thread = {
+      id: uid('ait'),
+      title: String(body.title || '新 AI 對話').trim().slice(0, 40) || '新 AI 對話',
+      model: getActiveGeminiModel(),
+      messages: [],
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    db.aiThreads.unshift(thread);
+    persistDb();
+    broadcast('ai_thread_created', { thread });
+    return sendJson(res, 201, { thread });
+  }
+
+  let aiMatch;
+  if (method === 'PUT' && (aiMatch = /^\/api\/ai\/threads\/([^/]+)$/.exec(pathname))) {
+    const thread = db.aiThreads.find((t) => t.id === aiMatch[1]);
+    if (!thread) return sendJson(res, 404, { error: '找不到此 AI 對話串' });
+    const body = await readJsonBody(req);
+    if (typeof body.title === 'string' && body.title.trim()) {
+      thread.title = body.title.trim().slice(0, 40);
+    }
+    if (body.clearMessages === true) {
+      thread.messages = [];
+    }
+    thread.updatedAt = new Date().toISOString();
+    persistDb();
+    broadcast('ai_thread_updated', { thread });
+    return sendJson(res, 200, { thread });
+  }
+
+  if (method === 'DELETE' && (aiMatch = /^\/api\/ai\/threads\/([^/]+)$/.exec(pathname))) {
+    const idx = db.aiThreads.findIndex((t) => t.id === aiMatch[1]);
+    if (idx < 0) return sendJson(res, 404, { error: '找不到此 AI 對話串' });
+    const [removed] = db.aiThreads.splice(idx, 1);
+    persistDb();
+    broadcast('ai_thread_deleted', { threadId: removed.id });
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (method === 'POST' && (aiMatch = /^\/api\/ai\/threads\/([^/]+)\/messages$/.exec(pathname))) {
+    const thread = db.aiThreads.find((t) => t.id === aiMatch[1]);
+    if (!thread) return sendJson(res, 404, { error: '找不到此 AI 對話串' });
+    const body = await readJsonBody(req);
+    const text = String(body.text || '').trim();
+    const imageUrl = body.imageUrl || null;
+    if (!text && !imageUrl) return sendJson(res, 400, { error: '請輸入提問內容' });
+
+    const nowIso = new Date().toISOString();
+    const userMsg = {
+      id: uid('aim'),
+      role: 'user',
+      senderId: String(body.senderId || 'm1'),
+      text,
+      imageUrl,
+      createdAt: nowIso
+    };
+    thread.messages.push(userMsg);
+
+    // Auto-title new threads from first user prompt
+    if ((thread.title === '新 AI 對話' || !thread.title) && text) {
+      thread.title = text.replace(/\s+/g, ' ').slice(0, 22);
+    }
+    thread.updatedAt = nowIso;
+    persistDb();
+    broadcast('ai_thread_updated', { thread });
+
+    // Generate AI reply (real Gemini API or offline structured demo)
+    const reply = await generateAiAssistantReply(thread, imageUrl);
+    const aiMsg = {
+      id: uid('aim'),
+      role: 'assistant',
+      senderId: 'ai',
+      text: reply.text,
+      imageUrl: null,
+      model: reply.model,
+      mode: reply.mode,
+      createdAt: new Date().toISOString()
+    };
+    thread.messages.push(aiMsg);
+    thread.model = reply.model;
+    thread.updatedAt = aiMsg.createdAt;
+    persistDb();
+    broadcast('ai_thread_updated', { thread });
+
+    return sendJson(res, 201, { thread, userMessage: userMsg, assistantMessage: aiMsg });
   }
 
   // 2. SSE Events stream

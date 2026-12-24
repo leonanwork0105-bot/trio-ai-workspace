@@ -806,7 +806,7 @@ export class DrawerController {
 
   // ==================== 5. APPEARANCE, WORKSPACE & MEMBER SETTINGS ====================
   renderSettings() {
-    const { group, members, serverInfo, theme, security, storage } = this.getState();
+    const { group, members, serverInfo, theme, security, storage, aiConfig } = this.getState();
     this.titleEl.textContent = '外觀與工作區設定';
 
     const presets = [
@@ -865,6 +865,30 @@ export class DrawerController {
             <input class="form-input" data-m-bio="${m.id}" value="${escapeHtml(m.bio || '')}" placeholder="備註說明..." maxlength="60" />
           </div>
         `).join('')}
+      </div>
+
+      <div class="settings-card">
+        <h3>AI 助手設定（Gemini API）</h3>
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.5">
+          ${aiConfig?.hasApiKey
+            ? `已連結 <strong>Gemini API</strong>（模型：${escapeHtml(aiConfig.model || 'gemini-2.5-flash')}），AI 討論區可直接即時智慧對話與看圖分析。`
+            : '目前為示範模式。可到 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--brand)">Google AI Studio</a> 免費取得 Gemini API Key 貼於下方，即可啟用完整 AI 討論區！'}
+        </p>
+        <div class="form-group" style="margin-bottom:8px">
+          <label>AI 模型</label>
+          <select id="set-ai-model" class="form-input">
+            ${['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-pro'].map((m) => `
+              <option value="${m}" ${aiConfig?.model === m ? 'selected' : ''}>${m}${m === 'gemini-2.5-flash' ? '（推薦・快速）' : ''}</option>
+            `).join('')}
+          </select>
+        </div>
+        ${aiConfig?.lockedByEnv ? '' : `
+          <div style="display:flex;gap:6px;margin-bottom:6px">
+            <input type="password" id="set-ai-key" class="form-input" placeholder="${aiConfig?.hasApiKey ? '已設定（輸入新 Key 可覆蓋）' : '貼上 Gemini API Key (AIza...)'}" />
+            <button id="btn-save-ai-config" class="btn-primary-sm">儲存</button>
+          </div>
+          ${aiConfig?.hasApiKey ? '<button id="btn-clear-ai-key" class="btn-danger-sm">移除 API Key</button>' : ''}
+        `}
       </div>
 
       <div class="settings-card">
@@ -944,6 +968,40 @@ export class DrawerController {
       if (!name) return;
       await apiJson('/api/group', { method: 'POST', body: JSON.stringify({ name }) });
       showToast('工作區名稱已更新');
+    });
+
+    this.bodyEl.querySelector('#btn-save-ai-config')?.addEventListener('click', async () => {
+      const model = this.bodyEl.querySelector('#set-ai-model')?.value || 'gemini-2.5-flash';
+      const keyInp = this.bodyEl.querySelector('#set-ai-key');
+      const payload = { model };
+      if (keyInp && keyInp.value.trim()) payload.apiKey = keyInp.value.trim();
+      try {
+        const res = await apiJson('/api/ai/config', { method: 'POST', body: JSON.stringify(payload) });
+        this.getState().aiConfig = res.aiConfig;
+        if (keyInp) keyInp.value = '';
+        showToast('AI 助手設定已儲存');
+        this.renderSettings();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    this.bodyEl.querySelector('#set-ai-model')?.addEventListener('change', async (e) => {
+      try {
+        const res = await apiJson('/api/ai/config', { method: 'POST', body: JSON.stringify({ model: e.target.value }) });
+        this.getState().aiConfig = res.aiConfig;
+        showToast(`已切換模型為 ${e.target.value}`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    this.bodyEl.querySelector('#btn-clear-ai-key')?.addEventListener('click', async () => {
+      if (!confirm('確定要移除 Gemini API Key 嗎？')) return;
+      const res = await apiJson('/api/ai/config', { method: 'POST', body: JSON.stringify({ apiKey: '' }) });
+      this.getState().aiConfig = res.aiConfig;
+      showToast('已移除 API Key');
+      this.renderSettings();
     });
 
     this.bodyEl.querySelector('#btn-sync-gdrive-now')?.addEventListener('click', async (e) => {
