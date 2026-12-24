@@ -9,7 +9,11 @@ services:
     envVars:
       - key: ACCESS_CODE
         sync: false
+      - key: GDRIVE_BRIDGE_URL
+        sync: false
+      - key: GDRIVE_BRIDGE_TOKEN
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
       - key: DATA_DIR
-        value: /app/data
+        value: /tmp/trio-data

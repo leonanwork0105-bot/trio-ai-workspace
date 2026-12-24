@@ -30,6 +30,7 @@ const state = {
   stickerPacks: [],
   onlineMembers: [],
   security: { authRequired: false, lockedByEnv: false },
+  storage: { provider: 'local', enabled: false, connected: false, lastSyncAt: null },
   serverInfo: null,
   currentMemberId: sessionStorage.getItem('trio_member_id') || null,
   replyTo: null,
@@ -239,6 +240,7 @@ async function bootstrapWorkspace() {
     state.stickerPacks = data.stickerPacks || [];
     state.onlineMembers = data.onlineMembers || [];
     state.security = data.security || state.security;
+    state.storage = data.storage || state.storage;
     state.serverInfo = data.serverInfo;
 
     if (state.stickerPacks.length > 0) {

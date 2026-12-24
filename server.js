@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
+const { GoogleDriveSync } = require('./gdrive-sync');
 
 const PORT = Number(process.env.PORT) || 3456;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -22,6 +23,12 @@ const SESSION_COOKIE = 'trio_session';
 const SESSION_MAX_AGE_SEC = 30 * 24 * 60 * 60; // 30 days
 
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+
+const gdrive = new GoogleDriveSync({
+  bridgeUrl: process.env.GDRIVE_BRIDGE_URL,
+  bridgeToken: process.env.GDRIVE_BRIDGE_TOKEN,
+  uploadsDir: UPLOADS_DIR
+});
 
 // Persistent HMAC secret for signed HttpOnly session cookies
 function loadOrCreateSessionSecret() {
@@ -409,13 +416,12 @@ function persistDb() {
     saveScheduled = false;
     try {
       saveDbSync();
+      if (gdrive.enabled) gdrive.scheduleDbSync(db);
     } catch (err) {
       console.error('Failed to save db.json:', err.message);
     }
   });
 }
-
-loadDb();
 
 // --- Passcode Security & Signed Session Cookie ---
 const loginFailures = new Map(); // ip -> { count, resetAt }
@@ -627,6 +633,9 @@ function saveDataUrlFile(dataUrl, prefix = 'img') {
   const filename = `${uid(prefix)}${ext}`;
   const fullPath = path.join(UPLOADS_DIR, filename);
   fs.writeFileSync(fullPath, buf);
+  if (gdrive.enabled) {
+    gdrive.uploadFileFromDisk(fullPath, filename, mime).catch(() => {});
+  }
   return { url: `/uploads/${filename}`, size: buf.length, mime, filename };
 }
 
@@ -762,6 +771,19 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, { ok: true, authRequired: true }, { 'Set-Cookie': cookie });
   }
 
+  // Manual trigger to force-sync db.json to Google Drive
+  if (method === 'POST' && pathname === '/api/storage/sync') {
+    if (!gdrive.enabled) {
+      return sendJson(res, 200, { ok: true, storage: gdrive.getStatus() });
+    }
+    try {
+      await gdrive.scheduleDbSync(db, true);
+      return sendJson(res, 200, { ok: true, storage: gdrive.getStatus() });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message, storage: gdrive.getStatus() });
+    }
+  }
+
   // 1. State bootstrap
   if (method === 'GET' && pathname === '/api/state') {
     return sendJson(res, 200, {
@@ -776,6 +798,7 @@ async function handleApi(req, res, urlObj) {
         authRequired: isAuthRequired(),
         lockedByEnv: isEnvLocked()
       },
+      storage: gdrive.getStatus(),
       serverInfo: {
         port: PORT,
         urls: getLanUrls(req)
@@ -833,6 +856,9 @@ async function handleApi(req, res, urlObj) {
 
     ws.on('finish', () => {
       if (aborted) return;
+      if (gdrive.enabled) {
+        gdrive.uploadFileFromDisk(fullPath, filename, rawMime).catch(() => {});
+      }
       sendJson(res, 200, {
         url: `/uploads/${filename}`,
         name: rawName,
@@ -1382,6 +1408,9 @@ const server = http.createServer(async (req, res) => {
       }
       const safeName = path.basename(pathname);
       const filePath = path.join(UPLOADS_DIR, safeName);
+      if (!fs.existsSync(filePath) && gdrive.enabled) {
+        await gdrive.restoreFileToDisk(safeName);
+      }
       serveFileWithRange(req, res, filePath, 'private, max-age=86400');
       return;
     }
@@ -1402,21 +1431,45 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-function gracefulShutdown() {
-  try { saveDbSync(); } catch (_) {}
+async function gracefulShutdown() {
+  try {
+    saveDbSync();
+    if (gdrive.enabled) {
+      await Promise.race([
+        gdrive.flushDbSync(),
+        new Promise((r) => setTimeout(r, 3500))
+      ]);
+    }
+  } catch (_) {}
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
 }
 process.on('SIGTERM', gracefulShutdown);
 process.on('SIGINT', gracefulShutdown);
 
-server.listen(PORT, HOST, () => {
-  console.log('===============================================');
-  console.log('  Trio AI Workspace 已啟動');
-  console.log(`  DATA_DIR: ${DATA_DIR}`);
-  console.log(`  通關密碼保護: ${isAuthRequired() ? '已啟用' : '未啟用（可於設定或 ACCESS_CODE 環境變數啟用）'}`);
-  for (const u of getLanUrls()) {
-    console.log(`  -> ${u}`);
+async function startServer() {
+  const hydrated = await gdrive.hydrateDbOnStartup(DB_PATH);
+  loadDb();
+  if (gdrive.enabled && !hydrated) {
+    // First-time bootstrap: upload initial DB and sample SVG files to Google Drive
+    gdrive.scheduleDbSync(db, true).catch(() => {});
+    for (const f of ['sample_picnic.svg', 'sample_sunset.svg']) {
+      const fp = path.join(UPLOADS_DIR, f);
+      if (fs.existsSync(fp)) gdrive.uploadFileFromDisk(fp, f, 'image/svg+xml').catch(() => {});
+    }
   }
-  console.log('===============================================');
-});
+
+  server.listen(PORT, HOST, () => {
+    console.log('===============================================');
+    console.log('  Trio AI Workspace 已啟動');
+    console.log(`  DATA_DIR: ${DATA_DIR}`);
+    console.log(`  雲端儲存: ${gdrive.enabled ? 'Google 雲端硬碟同步已啟用' : '本機磁碟模式'}`);
+    console.log(`  通關密碼保護: ${isAuthRequired() ? '已啟用' : '未啟用（可於設定或 ACCESS_CODE 環境變數啟用）'}`);
+    for (const u of getLanUrls()) {
+      console.log(`  -> ${u}`);
+    }
+    console.log('===============================================');
+  });
+}
+
+startServer();

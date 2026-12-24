@@ -1,49 +1,34 @@
-# Trio AI Workspace — 雲端部署指南
+# Trio AI Workspace — 雲端免費部署 + Google 雲端硬碟永久儲存指南
 
-本專案為零相依套件的純 Node.js 伺服器，支援 **HTTPS 自動相容**、**通關密碼鎖（保護對話與照片/影片/語音/貼圖檔案）** 與 **外掛持久化硬碟（`DATA_DIR`）**。
-
----
-
-## 推薦部署方案（皆可直接連 GitHub 一鍵上架）
-
-### 方案 A：Zeabur（推薦！繁體中文介面、支援持久化硬碟）
-1. 將本專案資料夾推送到你的 **GitHub 私人儲存庫（Private Repo）**。
-2. 前往 [zeabur.com](https://zeabur.com/) 用 GitHub 登入，點 **建立專案（New Project）** → **部署新服務（Add Service）** → **Git** → 選擇此儲存庫。
-3. **設定持久化硬碟（避免重啟後聊天紀錄與貼圖遺失）**：
-   - 點進服務 → **設定（Settings）** → **硬碟（Volumes）** → 新增掛載路徑 `/app/data`。
-4. **設定環境變數（Variables）**：
-   - `DATA_DIR` = `/app/data`
-   - `ACCESS_CODE` = `你自訂的群組密碼`（例如 `trio2026`，建議至少 6 碼）
-   - `SESSION_SECRET` = 任意 20 字以上亂數
-5. **綁定公開網址**：點 **網路（Networking）** → **產生網域（Generate Domain）**，就會取得一個專屬 `https://xxx.zeabur.app` 網址。
-6. 把網址與通關密碼傳給另外兩位朋友即可 24 小時在手機或電腦上使用！
+本專案支援將所有聊天紀錄、記事本、相簿、語音、照片、影片與自製貼圖包**自動同步到你自己的 Google 雲端硬碟**（搭配 Gemini / Google One 的 2TB 空間最划算），並可部署在 **Render 免費方案（免綁信用卡、\$0/月）**！
 
 ---
 
-### 方案 B：Railway（快速上手、支援持久化 Volume）
-1. 將專案推送至 GitHub 私人儲存庫。
-2. 前往 [railway.app](https://railway.app/) → **New Project** → **Deploy from GitHub repo**。
-3. 在服務中按右鍵或點 **Settings** → **Add Volume**，掛載路徑設為 `/app/data`。
-4. 在 **Variables** 新增：
-   - `DATA_DIR` = `/app/data`
-   - `ACCESS_CODE` = `你的群組密碼`
-5. 在 **Settings → Networking** 點 **Generate Domain** 取得公開 `https://` 網址。
+## 步驟一：建立 Google 雲端硬碟橋接（約 1 分鐘）
+
+1. 開啟 **[script.google.com](https://script.google.com/)** → 登入你的 Google 帳號 → 點 **「新專案」**。
+2. 打開本專案內的 `google-drive-bridge/Code.gs`，全選複製並貼上覆蓋預設內容。
+3. 把裡面的 `BRIDGE_TOKEN` 改成你自訂的一串密鑰（例如 `trio_drive_9f8a7b6c5d`）。
+4. 點右上角 **「部署」→「新增部署作業」** → 左側齒輪選 **「網頁應用程式」**：
+   - 執行身分：**我**
+   - 誰可以存取：**所有人**（放心，腳本會嚴格驗證 `BRIDGE_TOKEN`）
+5. 點 **「部署」** 並完成 Google 授權，複製出現的 **網頁應用程式網址**（格式為 `https://script.google.com/macros/s/.../exec`）。
 
 ---
 
-### 方案 C：Render（完全免費試用，適合先體驗）
-1. 將專案推送至 GitHub。
-2. 前往 [render.com](https://render.com/) → **New +** → **Blueprint**，匯入本儲存庫（會自動讀取 `render.yaml`）。
-3. 填入環境變數 `ACCESS_CODE`（群組通關密碼）即可部署完成。
-4. > **注意**：Render 免費方案（Free）閒置 15 分鐘會休眠（開啟時需等約 30 秒喚醒），且不含免費持久化硬碟，重啟後上傳的圖片與對話會重置；若要永久保存資料，建議改用方案 A（Zeabur）或方案 B（Railway），或在 Render 升級加上 Persistent Disk（掛載 `/app/data`）。
+## 步驟二：免費部署到 Render（免綁信用卡）
+
+1. 前往 **[dashboard.render.com](https://dashboard.render.com/)** 用 GitHub 登入。
+2. 點 **New +** → **Blueprint** → 選擇你的私人儲存庫 **`trio-ai-workspace`**（自動套用 `render.yaml`）。
+3. 填入 3 個環境變數：
+   - `ACCESS_CODE`：三人群組通關密碼（例如 `trio2026`，建議 6 碼以上）
+   - `GDRIVE_BRIDGE_URL`：步驟一複製的 Google 網頁應用程式網址
+   - `GDRIVE_BRIDGE_TOKEN`：步驟一設定的 `BRIDGE_TOKEN` 密鑰
+4. 點 **Apply** 等待約 1 分鐘完成，就會得到專屬 `https://trio-ai-workspace.onrender.com` 網址！
+
+> **運作效果**：所有對話與圖片／語音／貼圖都會即時自動備份到你的 Google 雲端硬碟 `Trio AI Workspace` 資料夾。即使 Render 免費主機休眠後重啟清空暫存，啟動時會自動從 Google 雲端還原所有紀錄與檔案，資料永遠不會不見！
 
 ---
 
-## 重要環境變數說明
-
-| 變數名稱 | 說明 | 預設值 |
-| --- | --- | --- |
-| `PORT` | 監聽埠號（雲端平台會自動注入） | `3456` |
-| `DATA_DIR` | 對話資料庫 `db.json` 與上傳媒體 `uploads/` 存放目錄 | `./data` |
-| `ACCESS_CODE` | 工作區通關密碼；設定後所有 API 與上傳圖片皆需驗證密碼 | 不鎖定（可於網頁設定中自行開關） |
-| `SESSION_SECRET` | 簽署登入 Cookie 的密鑰 | 自動產生於 `DATA_DIR/.session_secret` |
+## 其他平台（可選）
+- **Zeabur / Railway**：支援直接掛載持久化硬碟 `/app/data`（詳見 `Dockerfile`），也可同時開啟 Google 雲端硬碟做雙重備份。

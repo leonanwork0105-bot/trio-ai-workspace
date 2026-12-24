@@ -806,7 +806,7 @@ export class DrawerController {
 
   // ==================== 5. APPEARANCE, WORKSPACE & MEMBER SETTINGS ====================
   renderSettings() {
-    const { group, members, serverInfo, theme, security } = this.getState();
+    const { group, members, serverInfo, theme, security, storage } = this.getState();
     this.titleEl.textContent = '外觀與工作區設定';
 
     const presets = [
@@ -865,6 +865,21 @@ export class DrawerController {
             <input class="form-input" data-m-bio="${m.id}" value="${escapeHtml(m.bio || '')}" placeholder="備註說明..." maxlength="60" />
           </div>
         `).join('')}
+      </div>
+
+      <div class="settings-card">
+        <h3>雲端資料儲存狀態</h3>
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.5">
+          ${storage?.enabled
+            ? `已連結 <strong>Google 雲端硬碟</strong>${storage.lastSyncAt ? `（最後同步：${formatShortDateTime(storage.lastSyncAt)}）` : ''}${storage.lastError ? `<br/><span style="color:var(--danger)">上次同步異常：${escapeHtml(storage.lastError)}</span>` : ''}`
+            : '目前使用本機／伺服器磁碟儲存（可透過 GDRIVE_BRIDGE_URL 連結 Google 雲端硬碟永久備份）。'}
+        </p>
+        ${storage?.enabled ? `
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button id="btn-sync-gdrive-now" class="btn-secondary-sm">立即同步至 Google 雲端</button>
+            ${storage.folderUrl ? `<a class="btn-secondary-sm" style="text-decoration:none" href="${escapeHtml(storage.folderUrl)}" target="_blank" rel="noopener noreferrer">開啟雲端資料夾</a>` : ''}
+          </div>
+        ` : ''}
       </div>
 
       <div class="settings-card">
@@ -929,6 +944,22 @@ export class DrawerController {
       if (!name) return;
       await apiJson('/api/group', { method: 'POST', body: JSON.stringify({ name }) });
       showToast('工作區名稱已更新');
+    });
+
+    this.bodyEl.querySelector('#btn-sync-gdrive-now')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = '同步中...';
+      try {
+        const res = await apiJson('/api/storage/sync', { method: 'POST' });
+        this.getState().storage = res.storage;
+        showToast('已同步備份至 Google 雲端硬碟');
+        this.renderSettings();
+      } catch (err) {
+        showToast(`同步失敗：${err.message}`);
+        btn.disabled = false;
+        btn.textContent = '立即同步至 Google 雲端';
+      }
     });
 
     this.bodyEl.querySelector('#btn-save-passcode')?.addEventListener('click', async () => {
