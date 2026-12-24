@@ -112,6 +112,21 @@ function applyTheme(nextPatch = {}) {
   drawer?.refreshIfOpen(['settings']);
 }
 
+function isMobileTouchInput() {
+  return (
+    window.matchMedia('(pointer: coarse)').matches ||
+    window.innerWidth <= 780 ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  );
+}
+
+function setMobileSidebarOpen(open) {
+  const sidebar = document.getElementById('sidebar-panel');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  sidebar.classList.toggle('open', open);
+  backdrop?.classList.toggle('hidden', !open);
+}
+
 function hydrateStaticIcons() {
   document.querySelectorAll('[data-icon]').forEach((el) => {
     const name = el.dataset.icon;
@@ -589,7 +604,7 @@ function renderSidebarMembers() {
     row.addEventListener('click', () => {
       const id = row.dataset.sidebarSwitch;
       if (id !== state.currentMemberId) selectIdentity(id);
-      document.getElementById('sidebar-panel').classList.remove('open');
+      setMobileSidebarOpen(false);
     });
   });
 }
@@ -677,7 +692,7 @@ function renderChatFeed() {
         if (e.key === 'Escape') {
           e.preventDefault();
           cancelInlineEdit();
-        } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isMobileTouchInput()) {
           e.preventDefault();
           commitInlineEdit(state.editingMessageId, ta.value);
         }
@@ -1326,12 +1341,15 @@ function bindGlobalEvents() {
 
   // Sidebar Collapse / Mobile Toggle
   const sidebar = document.getElementById('sidebar-panel');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  backdrop?.addEventListener('click', () => setMobileSidebarOpen(false));
+
   document.getElementById('btn-collapse-sidebar').addEventListener('click', () => {
-    if (window.innerWidth <= 960) sidebar.classList.remove('open');
+    if (window.innerWidth <= 960) setMobileSidebarOpen(false);
     else sidebar.classList.add('collapsed');
   });
   document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
-    if (window.innerWidth <= 960) sidebar.classList.toggle('open');
+    if (window.innerWidth <= 960) setMobileSidebarOpen(!sidebar.classList.contains('open'));
     else sidebar.classList.toggle('collapsed');
   });
 
@@ -1341,18 +1359,19 @@ function bindGlobalEvents() {
       const target = btn.dataset.rail;
       if (target === 'sticker-studio') {
         stickerStudio.open('packs');
+        if (window.innerWidth <= 960) setMobileSidebarOpen(false);
         return;
       }
       document.querySelectorAll('[data-rail]').forEach((b) => b.classList.toggle('active', b === btn));
       drawer.open(target);
-      if (window.innerWidth <= 960) sidebar.classList.remove('open');
+      if (window.innerWidth <= 960) setMobileSidebarOpen(false);
     });
   });
 
   document.getElementById('active-group-card').addEventListener('click', () => {
     drawer.close();
     document.querySelectorAll('[data-rail]').forEach((b) => b.classList.remove('active'));
-    if (window.innerWidth <= 960) sidebar.classList.remove('open');
+    if (window.innerWidth <= 960) setMobileSidebarOpen(false);
   });
 
   document.querySelectorAll('[data-open-drawer]').forEach((btn) => {
@@ -1365,7 +1384,7 @@ function bindGlobalEvents() {
 
   document.getElementById('btn-sidebar-search').addEventListener('click', () => {
     drawer.open('search');
-    if (window.innerWidth <= 960) sidebar.classList.remove('open');
+    if (window.innerWidth <= 960) setMobileSidebarOpen(false);
   });
   document.getElementById('btn-open-studio').addEventListener('click', () => stickerStudio.open('packs'));
   document.getElementById('btn-tray-manage-packs').addEventListener('click', () => stickerStudio.open('packs'));
@@ -1527,8 +1546,16 @@ function bindGlobalEvents() {
     if (jumpReply) jumpToMessage(jumpReply.dataset.jumpReply);
   });
 
-  // Composer inputs
+  // Composer inputs (Mobile: Enter inserts newline, tap Send button to send; Desktop: Enter sends, Shift+Enter newline)
   const msgInput = document.getElementById('message-input');
+  const syncInputPlaceholder = () => {
+    msgInput.placeholder = isMobileTouchInput()
+      ? '輸入訊息（按 Enter 換行，點「發送」送出）'
+      : '輸入提示或訊息給工作區…（Enter 送出，Shift+Enter 換行）';
+  };
+  syncInputPlaceholder();
+  window.addEventListener('resize', syncInputPlaceholder);
+
   msgInput.addEventListener('input', () => {
     autoResizeTextarea(msgInput);
     notifyTyping(true);
@@ -1538,6 +1565,10 @@ function bindGlobalEvents() {
 
   msgInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      if (isMobileTouchInput()) {
+        // On mobile keyboards, Enter always creates a new line (use the Send button to send)
+        return;
+      }
       e.preventDefault();
       sendCurrentComposer();
     }

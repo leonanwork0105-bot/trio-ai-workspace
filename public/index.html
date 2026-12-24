@@ -2,13 +2,16 @@
 <html lang="zh-Hant" data-theme="dark" data-theme-preset="dark-charcoal">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Trio AI — 工作區</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <div id="app" class="app-shell">
+    <!-- Mobile Sidebar Scrim Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
     <!-- Left AI Workspace Sidebar (ChatGPT / Claude Style) -->
     <aside id="sidebar-panel" class="ai-sidebar" aria-label="側邊導覽">
       <div class="ai-sidebar-top">
@@ -212,7 +215,8 @@
               <textarea
                 id="message-input"
                 rows="1"
-                placeholder="輸入提示或訊息給工作區…（Enter 送出，Shift+Enter 換行，支援貼上截圖）"
+                enterkeyhint="enter"
+                placeholder="輸入提示或訊息給工作區…（手機按 Enter 換行，點右側「發送」送出）"
               ></textarea>
 
               <div class="prompt-bottom-bar">
@@ -243,7 +247,10 @@
                   </button>
                 </div>
 
-                <button id="btn-send" class="ai-send-btn" title="送出訊息" data-icon="arrowUp" data-icon-size="17"></button>
+                <button id="btn-send" class="ai-send-btn" title="發送訊息">
+                  <span data-icon="arrowUp" data-icon-size="15"></span>
+                  <span class="send-label">發送</span>
+                </button>
               </div>
             </div>
 
