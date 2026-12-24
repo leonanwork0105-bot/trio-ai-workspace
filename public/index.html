@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark" data-theme-preset="dark-charcoal">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Trio AI — 工作區</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Left AI Workspace Sidebar (ChatGPT / Claude Style) -->
+    <aside id="sidebar-panel" class="ai-sidebar" aria-label="側邊導覽">
+      <div class="ai-sidebar-top">
+        <div class="ai-brand">
+          <img src="/favicon.svg" width="24" height="24" alt="Trio AI" />
+          <span class="ai-brand-name">Trio AI</span>
+          <span class="ai-version-pill">3.5</span>
+        </div>
+        <button id="btn-collapse-sidebar" class="icon-btn sm" title="收合側邊欄" data-icon="panelLeft" data-icon-size="16"></button>
+      </div>
+
+      <!-- Primary Workspace Action -->
+      <div class="ai-sidebar-actions">
+        <button id="btn-sidebar-search" class="ai-action-row">
+          <span data-icon="search" data-icon-size="15"></span>
+          <span>搜尋歷史對話</span>
+          <kbd class="kbd-hint">Ctrl K</kbd>
+        </button>
+      </div>
+
+      <!-- Workspace Thread Section -->
+      <div class="ai-nav-section">
+        <div class="ai-nav-label">目前工作階段</div>
+        <button class="ai-thread-item active" id="active-group-card">
+          <span class="ai-thread-icon" data-icon="chat" data-icon-size="15"></span>
+          <div class="ai-thread-body">
+            <div class="ai-thread-title" id="sidebar-group-name">三人小天地</div>
+            <div class="ai-thread-sub" id="sidebar-last-preview">載入中...</div>
+          </div>
+          <span class="ai-thread-time" id="sidebar-last-time"></span>
+        </button>
+      </div>
+
+      <!-- Workspace Modules (Disguised as clean AI tools) -->
+      <div class="ai-nav-section">
+        <div class="ai-nav-label">工作區工具</div>
+        <nav class="ai-tool-list">
+          <button class="ai-nav-btn" data-rail="notes">
+            <span data-icon="note" data-icon-size="15"></span>
+            <span>知識記事本</span>
+            <span class="nav-count hidden" id="badge-notes">0</span>
+          </button>
+          <button class="ai-nav-btn" data-rail="albums">
+            <span data-icon="album" data-icon-size="15"></span>
+            <span>共用相簿</span>
+            <span class="nav-count hidden" id="badge-albums">0</span>
+          </button>
+          <button class="ai-nav-btn" data-rail="sticker-studio">
+            <span data-icon="pack" data-icon-size="15"></span>
+            <span>貼圖包與素材</span>
+          </button>
+          <button class="ai-nav-btn" data-rail="media">
+            <span data-icon="media" data-icon-size="15"></span>
+            <span>媒體與語音庫</span>
+          </button>
+          <button class="ai-nav-btn" data-rail="settings">
+            <span data-icon="settings" data-icon-size="15"></span>
+            <span>外觀與設定</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Collaborators / Identity Switcher (Subtle AI Account List) -->
+      <div class="ai-nav-section">
+        <div class="ai-nav-label">
+          <span>協作身分 (3)</span>
+          <span class="label-hint">點選切換</span>
+        </div>
+        <div id="sidebar-member-list" class="member-list"></div>
+      </div>
+
+      <!-- Sidebar Footer: Theme Switcher + Sync Status -->
+      <div class="ai-sidebar-footer">
+        <div class="theme-segment" id="sidebar-theme-segment" role="group" aria-label="背景模式">
+          <button class="theme-seg-btn" data-set-mode="light">
+            <span data-icon="sun" data-icon-size="14"></span>
+            <span>淺色</span>
+          </button>
+          <button class="theme-seg-btn" data-set-mode="dark">
+            <span data-icon="moon" data-icon-size="14"></span>
+            <span>深色</span>
+          </button>
+        </div>
+
+        <div class="sidebar-connection" id="connection-status">
+          <span class="conn-dot connected"></span>
+          <span class="conn-text">已連線同步</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main AI Conversation Canvas -->
+    <main class="chat-main">
+      <!-- Minimalist AI Top Bar -->
+      <header class="ai-header">
+        <div class="ai-header-left">
+          <button id="btn-toggle-sidebar" class="icon-btn" title="展開/收合側邊欄" data-icon="panelLeft" data-icon-size="17"></button>
+
+          <!-- Disguised Model / Workspace Dropdown -->
+          <div class="identity-dropdown-wrap">
+            <button id="btn-identity-pill" class="ai-model-selector" title="切換目前發言身分">
+              <span class="model-title" id="header-group-name">三人小天地</span>
+              <span class="model-sep">/</span>
+              <span id="pill-avatar"></span>
+              <span id="pill-name" class="model-user">小明</span>
+              <span class="caret" data-icon="chevronDown" data-icon-size="14"></span>
+            </button>
+            <div id="identity-menu" class="identity-menu hidden"></div>
+          </div>
+          <span class="header-status-chip" id="header-subtitle">3 位成員</span>
+        </div>
+
+        <div class="ai-header-right">
+          <button id="btn-theme-toggle" class="icon-btn" title="切換深色／淺色背景"></button>
+          <button class="icon-btn" data-open-drawer="search" title="搜尋歷史訊息 (Ctrl+K)" data-icon="search" data-icon-size="16"></button>
+          <button class="icon-btn" data-open-drawer="notes" title="記事本" data-icon="note" data-icon-size="16"></button>
+          <button class="icon-btn" data-open-drawer="albums" title="相簿" data-icon="album" data-icon-size="16"></button>
+          <button class="icon-btn" data-open-drawer="settings" title="背景與設定" data-icon="settings" data-icon-size="16"></button>
+        </div>
+      </header>
+
+      <!-- Subtle Workspace Pinned Notice -->
+      <div id="announcement-bar" class="announcement-bar hidden">
+        <div class="announcement-inner">
+          <span class="ann-icon" data-icon="megaphone" data-icon-size="14"></span>
+          <div class="ann-text" id="announcement-text"></div>
+          <button id="btn-ann-expand" class="ann-action" title="展開/收合" data-icon="chevronDown" data-icon-size="14"></button>
+          <button id="btn-ann-close" class="ann-action" title="暫時隱藏" data-icon="close" data-icon-size="14"></button>
+        </div>
+      </div>
+
+      <!-- Centered AI Conversation Stream -->
+      <div id="chat-feed-wrap" class="chat-feed-wrap">
+        <div id="chat-feed" class="chat-feed" role="log" aria-live="polite"></div>
+
+        <!-- Drag & Drop Overlay -->
+        <div id="drop-overlay" class="drop-overlay hidden">
+          <div class="drop-card">
+            <div class="drop-icon" data-icon="upload" data-icon-size="30"></div>
+            <div class="drop-title">放開即可附加檔案</div>
+            <div class="drop-sub">支援圖片、影片與語音檔</div>
+          </div>
+        </div>
+
+        <!-- Scroll To Bottom Button -->
+        <button id="btn-scroll-bottom" class="scroll-bottom-btn hidden" title="捲動至最新內容">
+          ↓ 最新訊息
+        </button>
+      </div>
+
+      <!-- Floating Bottom AI Prompt Composer -->
+      <footer class="ai-composer-shell">
+        <div class="ai-composer-container">
+          <!-- Typing Indicator -->
+          <div id="typing-bar" class="typing-bar hidden">
+            <span class="typing-dots"><i></i><i></i><i></i></span>
+            <span id="typing-text"></span>
+          </div>
+
+          <!-- Upload Progress -->
+          <div id="upload-progress-bar" class="upload-progress-bar hidden">
+            <div class="upload-progress-track">
+              <div id="upload-progress-fill" class="upload-progress-fill"></div>
+            </div>
+            <span id="upload-progress-label">處理中...</span>
+          </div>
+
+          <!-- Sticker & Emoji Tray (Opens neatly above Prompt Box) -->
+          <div id="sticker-tray" class="sticker-tray hidden">
+            <div class="sticker-tray-header">
+              <div id="sticker-pack-tabs" class="sticker-pack-tabs"></div>
+              <div class="sticker-tray-actions">
+                <button id="btn-tray-manage-packs" class="btn-secondary-xs">貼圖包管理</button>
+                <button id="btn-tray-create-sticker" class="btn-primary-xs">自製貼圖</button>
+                <button id="btn-close-tray" class="icon-btn sm" title="收合" data-icon="close" data-icon-size="15"></button>
+              </div>
+            </div>
+            <div id="sticker-tray-body" class="sticker-tray-body"></div>
+          </div>
+
+          <!-- Unified Floating AI Prompt Box -->
+          <div class="ai-prompt-box">
+            <!-- Reply Context Strip -->
+            <div id="reply-bar" class="reply-bar hidden">
+              <div class="reply-bar-accent"></div>
+              <div class="reply-bar-body">
+                <div class="reply-bar-title" id="reply-bar-title">回覆</div>
+                <div class="reply-bar-preview" id="reply-bar-preview"></div>
+              </div>
+              <button id="btn-cancel-reply" class="icon-btn sm" title="取消回覆" data-icon="close" data-icon-size="14"></button>
+            </div>
+
+            <!-- Pending Attachment Thumbnails -->
+            <div id="attachment-bar" class="attachment-bar hidden">
+              <div id="attachment-list" class="attachment-list"></div>
+              <button id="btn-clear-attachments" class="btn-text-sm">全部移除</button>
+            </div>
+
+            <!-- Textarea Input -->
+            <div id="composer-input-row" class="prompt-input-wrap">
+              <textarea
+                id="message-input"
+                rows="1"
+                placeholder="輸入提示或訊息給工作區…（Enter 送出，Shift+Enter 換行，支援貼上截圖）"
+              ></textarea>
+
+              <div class="prompt-bottom-bar">
+                <div class="prompt-tools-left">
+                  <button id="btn-attach-image" class="prompt-tool-btn" title="上傳圖片">
+                    <span data-icon="image" data-icon-size="16"></span>
+                    <span class="tool-text">圖片</span>
+                  </button>
+                  <button id="btn-attach-video" class="prompt-tool-btn" title="上傳影片">
+                    <span data-icon="video" data-icon-size="16"></span>
+                    <span class="tool-text">影片</span>
+                  </button>
+                  <button id="btn-voice-toggle" class="prompt-tool-btn" title="錄製或上傳語音">
+                    <span data-icon="mic" data-icon-size="16"></span>
+                    <span class="tool-text">語音</span>
+                  </button>
+                  <button id="btn-sticker-toggle" class="prompt-tool-btn" title="開啟貼圖包與表情">
+                    <span data-icon="smile" data-icon-size="16"></span>
+                    <span class="tool-text">貼圖</span>
+                  </button>
+                  <button id="btn-open-studio" class="prompt-tool-btn" title="建立整組貼圖包或繪製貼圖">
+                    <span data-icon="pack" data-icon-size="16"></span>
+                    <span class="tool-text">貼圖包</span>
+                  </button>
+                  <button id="btn-quick-note" class="prompt-tool-btn" title="快速新增記事本">
+                    <span data-icon="note" data-icon-size="16"></span>
+                    <span class="tool-text">記事</span>
+                  </button>
+                </div>
+
+                <button id="btn-send" class="ai-send-btn" title="送出訊息" data-icon="arrowUp" data-icon-size="17"></button>
+              </div>
+            </div>
+
+            <!-- Live Voice Recorder Bar -->
+            <div id="voice-recorder-row" class="voice-recorder-row hidden">
+              <button id="btn-voice-cancel" class="icon-btn danger" title="取消錄音" data-icon="trash" data-icon-size="16"></button>
+              <div class="voice-live-box">
+                <span id="voice-rec-dot" class="rec-dot"></span>
+                <span id="voice-timer" class="voice-timer">00:00</span>
+                <canvas id="voice-wave-canvas" width="240" height="32"></canvas>
+                <span id="voice-status-text" class="voice-status-text">準備錄音...</span>
+              </div>
+              <button id="btn-voice-upload" class="btn-secondary-sm" title="改用上傳音訊檔">上傳語音</button>
+              <button id="btn-voice-pause" class="icon-btn" title="暫停/繼續" data-icon="pause" data-icon-size="15"></button>
+              <button id="btn-voice-send" class="btn-primary-sm" title="傳送語音訊息">傳送</button>
+            </div>
+          </div>
+
+          <div class="ai-disclaimer">Trio AI Workspace · 本機即時協作環境，對話與媒體資料皆保存於本機</div>
+        </div>
+
+        <!-- Hidden File Inputs -->
+        <input type="file" id="input-image" accept="image/*" multiple hidden />
+        <input type="file" id="input-video" accept="video/*" hidden />
+        <input type="file" id="input-audio" accept="audio/*" hidden />
+      </footer>
+    </main>
+
+    <!-- Right Context Drawer (Search / Notes / Albums / Media / Settings) -->
+    <aside id="side-drawer" class="side-drawer hidden">
+      <div class="drawer-header">
+        <div class="drawer-title-group">
+          <button id="btn-drawer-back" class="icon-btn sm hidden" title="返回" data-icon="back" data-icon-size="16"></button>
+          <h2 id="drawer-title">記事本</h2>
+        </div>
+        <div class="drawer-header-actions" id="drawer-header-actions"></div>
+        <button id="btn-close-drawer" class="icon-btn sm" title="關閉面板" data-icon="close" data-icon-size="16"></button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </aside>
+  </div>
+
+  <!-- ===================== MODALS ===================== -->
+
+  <!-- 0. Workspace Passcode Lock Screen (Disguised as AI Workspace Access Gate) -->
+  <div id="auth-gate-modal" class="modal-backdrop auth-gate hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header-hero">
+        <img src="/favicon.svg" class="hero-logo-img" width="46" height="46" alt="Trio AI" />
+        <h2>Trio AI Workspace</h2>
+        <p>此私有工作區已啟用存取保護，請輸入通關密碼</p>
+      </div>
+      <form id="auth-login-form" class="modal-body" style="padding-top:4px">
+        <div class="form-group">
+          <input
+            type="password"
+            id="auth-passcode-input"
+            class="form-input"
+            placeholder="輸入工作區通關密碼..."
+            autocomplete="current-password"
+            required
+          />
+        </div>
+        <div id="auth-error-msg" class="auth-error-msg hidden"></div>
+        <button type="submit" id="btn-auth-submit" class="btn-primary" style="width:100%">進入工作區</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 1. Identity Picker Modal -->
+  <div id="identity-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header-hero">
+        <img src="/favicon.svg" class="hero-logo-img" width="48" height="48" alt="Trio AI" />
+        <h2>Trio AI — <span id="welcome-group-name">三人小天地</span></h2>
+        <p>請選擇目前使用的工作區帳號（之後隨時可從上方選單切換）</p>
+      </div>
+      <div id="identity-cards" class="identity-cards"></div>
+      <div class="modal-hint-box">
+        開啟多個分頁選擇不同身分，或將設定中的區網網址分享給另外兩位協作者，即可即時同步對話。
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Sticker Center Modal (Pack Manager + Single Sticker Studio) -->
+  <div id="sticker-studio-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <div>
+            <h3>貼圖包與素材中心</h3>
+            <p class="modal-sub">建立含封面與圖示的整組貼圖包，或使用畫布製作單張自製貼圖</p>
+          </div>
+          <div class="modal-mode-tabs">
+            <button class="mode-tab active" data-center-tab="packs">整組貼圖包</button>
+            <button class="mode-tab" data-center-tab="single">單張貼圖工坊</button>
+          </div>
+        </div>
+        <button class="icon-btn" data-close-modal="sticker-studio-modal" data-icon="close" data-icon-size="18"></button>
+      </div>
+
+      <!-- TAB A: Sticker Pack Manager -->
+      <div id="center-tab-packs" class="pack-center-layout">
+        <div class="pack-list-col">
+          <div class="pack-col-head">
+            <span>已建立的貼圖組</span>
+            <button id="btn-new-pack-form" class="btn-primary-xs">新增貼圖組</button>
+          </div>
+          <div id="pack-manager-list" class="pack-manager-list"></div>
+        </div>
+
+        <div class="pack-editor-col">
+          <div class="pack-editor-head">
+            <h4 id="pack-form-heading">建立新的整組貼圖包</h4>
+            <button id="btn-delete-active-pack" class="btn-danger-sm hidden">刪除此貼圖組</button>
+          </div>
+
+          <input type="hidden" id="pack-edit-id" />
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>貼圖組名稱 *</label>
+              <input type="text" id="pack-name-input" class="form-input" placeholder="例如：日常語錄、貓咪系列" maxlength="30" />
+            </div>
+            <div class="form-group">
+              <label>簡介（選填）</label>
+              <input type="text" id="pack-desc-input" class="form-input" placeholder="簡短說明這組貼圖..." maxlength="80" />
+            </div>
+          </div>
+
+          <div class="pack-brand-grid">
+            <div class="brand-upload-card">
+              <div class="brand-upload-preview cover" id="pack-cover-preview">
+                <span class="placeholder-text">封面預覽</span>
+              </div>
+              <div class="brand-upload-meta">
+                <div class="brand-upload-title">貼圖組封面</div>
+                <div class="brand-upload-sub">顯示於貼圖包頂部橫幅</div>
+                <label class="btn-secondary-sm file-label">
+                  上傳封面圖
+                  <input type="file" id="pack-cover-input" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+
+            <div class="brand-upload-card">
+              <div class="brand-upload-preview icon" id="pack-icon-preview">
+                <span class="placeholder-text">圖示</span>
+              </div>
+              <div class="brand-upload-meta">
+                <div class="brand-upload-title">貼圖列小圖示</div>
+                <div class="brand-upload-sub">顯示於貼圖切換分頁列</div>
+                <label class="btn-secondary-sm file-label">
+                  上傳小圖示
+                  <input type="file" id="pack-icon-input" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="pack-stickers-section">
+            <div class="pack-stickers-head">
+              <label>貼圖內容（可多選一次上傳 PNG / WebP / JPG / GIF）</label>
+              <div style="display:flex;align-items:center;gap:10px">
+                <label class="check-label">
+                  <input type="checkbox" id="pack-auto-outline" />
+                  <span>上傳時自動加白邊</span>
+                </label>
+                <label class="btn-secondary-sm file-label">
+                  批次選擇貼圖
+                  <input type="file" id="pack-batch-files" accept="image/*" multiple hidden />
+                </label>
+              </div>
+            </div>
+
+            <div id="pack-dropzone" class="pack-dropzone">
+              拖曳多張貼圖圖片到此處，或點右上角「批次選擇貼圖」
+            </div>
+
+            <div id="pack-stickers-grid" class="pack-stickers-grid"></div>
+          </div>
+
+          <div class="pack-editor-footer">
+            <span id="pack-editor-hint" class="pack-hint">若未指定封面或圖示，將自動以第一張貼圖作為預設</span>
+            <button id="btn-save-pack" class="btn-primary">儲存並上架貼圖組</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB B: Single Sticker Studio -->
+      <div id="center-tab-single" class="studio-layout hidden">
+        <div class="studio-canvas-col">
+          <div class="studio-canvas-stage" id="studio-stage">
+            <canvas id="studio-canvas" width="512" height="512"></canvas>
+          </div>
+          <div class="studio-canvas-bar">
+            <label class="btn-secondary-sm file-label">
+              匯入圖片
+              <input type="file" id="studio-upload-img" accept="image/*" hidden />
+            </label>
+            <button id="studio-btn-blank" class="btn-secondary-sm">清空畫布</button>
+            <button id="studio-btn-undo" class="btn-secondary-sm">復原筆畫</button>
+            <button id="studio-btn-clear-draw" class="btn-secondary-sm">清除手繪</button>
+          </div>
+          <p class="studio-tip">移動模式下可拖曳調整文字或圖片位置；畫筆模式下可直接在畫布手繪。</p>
+        </div>
+
+        <div class="studio-controls-col">
+          <div class="studio-section">
+            <label class="studio-label">1. 操作模式</label>
+            <div class="segmented-row">
+              <button class="seg-btn active" data-studio-mode="move">移動文字/圖片</button>
+              <button class="seg-btn" data-studio-mode="draw">手繪畫筆</button>
+              <button class="seg-btn" data-studio-mode="erase">橡皮擦</button>
+            </div>
+          </div>
+
+          <div class="studio-section" id="studio-img-controls">
+            <label class="studio-label">2. 裁切形狀、去背與貼圖白邊</label>
+            <div class="chip-row" id="studio-shape-chips">
+              <button class="chip active" data-shape="none">原圖</button>
+              <button class="chip" data-shape="rounded">圓角</button>
+              <button class="chip" data-shape="circle">圓形</button>
+              <button class="chip" data-shape="heart">愛心</button>
+              <button class="chip" data-shape="star">星形</button>
+            </div>
+
+            <div class="slider-grid">
+              <label>圖片縮放 <span id="val-img-scale">100%</span>
+                <input type="range" id="studio-img-scale" min="30" max="220" value="100" />
+              </label>
+              <label>圖片旋轉 <span id="val-img-rot">0°</span>
+                <input type="range" id="studio-img-rot" min="-180" max="180" value="0" />
+              </label>
+            </div>
+
+            <div class="toggle-row">
+              <label class="check-label">
+                <input type="checkbox" id="studio-outline" checked />
+                <span>加上貼圖白邊與陰影</span>
+              </label>
+              <label class="check-label">
+                <input type="checkbox" id="studio-remove-bg" />
+                <span>簡易去背（去除淺色背景）</span>
+              </label>
+            </div>
+            <div id="studio-bg-tol-wrap" class="slider-single hidden">
+              <label>去背容差 <span id="val-bg-tol">38</span>
+                <input type="range" id="studio-bg-tol" min="10" max="120" value="38" />
+              </label>
+            </div>
+          </div>
+
+          <div class="studio-section">
+            <label class="studio-label">3. 畫筆設定</label>
+            <div class="brush-row">
+              <input type="color" id="studio-brush-color" value="#0f766e" title="畫筆顏色" />
+              <label class="inline-slider">粗細
+                <input type="range" id="studio-brush-size" min="3" max="42" value="10" />
+              </label>
+            </div>
+          </div>
+
+          <div class="studio-section">
+            <label class="studio-label">4. 貼圖文字（可拖曳調整位置）</label>
+            <input type="text" id="studio-text-input" class="form-input" placeholder="輸入貼圖文字，例如：收到、沒問題" maxlength="20" />
+            <div class="text-style-row">
+              <label>字色 <input type="color" id="studio-text-color" value="#ffffff" /></label>
+              <label>描邊 <input type="color" id="studio-text-stroke" value="#1e293b" /></label>
+              <label class="inline-slider">大小
+                <input type="range" id="studio-text-size" min="28" max="110" value="62" />
+              </label>
+            </div>
+          </div>
+
+          <div class="studio-section publish-box">
+            <label class="studio-label">5. 儲存至貼圖組</label>
+            <div class="form-row-2">
+              <input type="text" id="studio-sticker-name" class="form-input" placeholder="貼圖名稱" maxlength="20" />
+              <select id="studio-target-pack" class="form-input"></select>
+            </div>
+            <div id="studio-new-pack-wrap" class="hidden" style="margin-top:8px">
+              <input type="text" id="studio-new-pack-name" class="form-input" placeholder="輸入新貼圖組名稱..." maxlength="30" />
+            </div>
+            <div class="studio-publish-actions">
+              <button id="studio-btn-save" class="btn-secondary">加入貼圖組</button>
+              <button id="studio-btn-save-send" class="btn-primary">加入並立即傳送</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Note Editor Modal -->
+  <div id="note-editor-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <h3 id="note-modal-title">新增記事本</h3>
+        <button class="icon-btn" data-close-modal="note-editor-modal" data-icon="close" data-icon-size="17"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="note-edit-id" />
+        <div class="form-group">
+          <label>標題（選填）</label>
+          <input type="text" id="note-title-input" class="form-input" placeholder="輸入記事標題..." maxlength="80" />
+        </div>
+        <div class="form-group">
+          <label>內容</label>
+          <textarea id="note-content-input" class="form-textarea" rows="6" placeholder="記下行程、清單或重要事項..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>附加照片</label>
+          <div class="note-img-picker">
+            <label class="btn-secondary-sm file-label">
+              選擇照片
+              <input type="file" id="note-img-input" accept="image/*" multiple hidden />
+            </label>
+            <div id="note-img-preview" class="thumb-strip"></div>
+          </div>
+        </div>
+        <div class="toggle-row">
+          <label class="check-label">
+            <input type="checkbox" id="note-pin-check" />
+            <span>置頂此記事</span>
+          </label>
+          <label class="check-label" id="note-share-wrap">
+            <input type="checkbox" id="note-share-check" checked />
+            <span>同步分享卡片到對話</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" data-close-modal="note-editor-modal">取消</button>
+        <button id="btn-save-note" class="btn-primary">儲存記事</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Album Creator Modal -->
+  <div id="album-creator-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <h3>建立新相簿</h3>
+        <button class="icon-btn" data-close-modal="album-creator-modal" data-icon="close" data-icon-size="17"></button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>相簿名稱</label>
+          <input type="text" id="album-title-input" class="form-input" placeholder="例如：週末出遊、專案素材..." maxlength="50" />
+        </div>
+        <div class="form-group">
+          <label>選擇照片（可多選）</label>
+          <label class="btn-secondary-sm file-label">
+            挑選照片
+            <input type="file" id="album-photos-input" accept="image/*" multiple hidden />
+          </label>
+          <div id="album-photos-preview" class="thumb-strip"></div>
+        </div>
+        <label class="check-label">
+          <input type="checkbox" id="album-share-check" checked />
+          <span>建立後分享相簿卡片到對話</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" data-close-modal="album-creator-modal">取消</button>
+        <button id="btn-create-album" class="btn-primary">建立相簿</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Save Chat Photo to Album Modal -->
+  <div id="save-to-album-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>存入共用相簿</h3>
+        <button class="icon-btn" data-close-modal="save-to-album-modal" data-icon="close" data-icon-size="17"></button>
+      </div>
+      <div class="modal-body">
+        <div class="save-photo-preview-wrap">
+          <img id="save-album-img-preview" alt="預覽照片" />
+        </div>
+        <div class="form-group">
+          <label>選擇現有相簿</label>
+          <div id="save-album-list" class="save-album-list"></div>
+        </div>
+        <div class="divider-text">或建立新相簿</div>
+        <div class="inline-create-row">
+          <input type="text" id="save-new-album-title" class="form-input" placeholder="新相簿名稱..." maxlength="50" />
+          <button id="btn-save-new-album" class="btn-primary-sm">建立並存入</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Fullscreen Photo Lightbox -->
+  <div id="lightbox-modal" class="lightbox-backdrop hidden">
+    <div class="lightbox-top">
+      <div class="lightbox-meta" id="lightbox-meta"></div>
+      <div class="lightbox-actions">
+        <button id="btn-lightbox-save-album" class="btn-glass">存入相簿</button>
+        <a id="btn-lightbox-download" class="btn-glass" download>下載</a>
+        <button id="btn-lightbox-close" class="btn-glass">關閉</button>
+      </div>
+    </div>
+    <button id="btn-lightbox-prev" class="lightbox-nav prev hidden">‹</button>
+    <div class="lightbox-stage">
+      <img id="lightbox-img" alt="相片檢視" />
+    </div>
+    <button id="btn-lightbox-next" class="lightbox-nav next hidden">›</button>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

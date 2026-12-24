@@ -1,0 +1,12 @@
+{
+  "name": "line-mini-chat",
+  "version": "1.0.0",
+  "description": "LINE 風格線上三人群組聊天工具（支援即時訊息、照片影片語音、搜尋、記事本、相簿、自製貼圖）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
