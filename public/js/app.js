@@ -733,7 +733,7 @@ function renderTurnFooterBar(msg, isMe, readers, readerNames) {
           </div>
         </div>
         ${msg.type === 'image' ? `<button class="turn-act-btn" data-save-album-msg="${escapeHtml(msg.id)}">存相簿</button>` : ''}
-        ${msg.type === 'text' ? `<button class="turn-act-btn" data-pin-msg="${escapeHtml(msg.id)}">設為公告</button>` : ''}
+        ${msg.type === 'text' ? `<button class="turn-act-btn" data-pin-msg="${escapeHtml(msg.id)}">公告</button>` : ''}
         ${isMe ? `<button class="turn-act-btn danger" data-unsend-msg="${escapeHtml(msg.id)}" title="收回訊息">收回</button>` : ''}
       </div>
     </div>

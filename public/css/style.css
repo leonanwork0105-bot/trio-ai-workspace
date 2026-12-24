@@ -1619,11 +1619,13 @@ svg { display: block; flex-shrink: 0; }
 /* ================= RESPONSIVE & MOBILE OPTIMIZATION ================= */
 @media (hover: none), (max-width: 780px) {
   .turn-actions-group {
-    opacity: 0.92;
+    opacity: 0.88;
+    gap: 1px;
   }
   .turn-act-btn {
-    padding: 4px 7px;
-    font-size: 11.5px;
+    padding: 3px 6px;
+    font-size: 11px;
+    gap: 3px;
   }
   .photo-hover-bar {
     opacity: 1;
@@ -1635,11 +1637,18 @@ svg { display: block; flex-shrink: 0; }
     position: fixed;
     left: 0; top: 0; bottom: 0;
     transform: translateX(-105%);
+    visibility: hidden;
+    pointer-events: none;
     width: 276px !important;
     max-width: 82vw;
     box-shadow: var(--shadow-lg);
+    transition: transform 0.2s ease, visibility 0.2s ease;
   }
-  .ai-sidebar.open { transform: translateX(0); }
+  .ai-sidebar.open {
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+  }
   .side-drawer { position: fixed; right: 0; top: 0; bottom: 0; z-index: 38; }
   .header-status-chip { display: none; }
 }
